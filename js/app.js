@@ -1247,10 +1247,13 @@ const App = {
   },
 
   /** Consulta rápida por WhatsApp con el carrito (sin datos de envío) */
+  /**
+   * Ya no hay botón en el carrito (28/11/2026): mandaba el carrito a WhatsApp sin
+   * registrar el pedido y el stock no bajaba. Todo pedido pasa por "Finalizar pedido".
+   * Se deja por si algún link viejo lo llama: abre el checkout.
+   */
   enviarCarritoWhatsApp() {
-    if (CartService.items.length === 0) { this.showToast('El carrito está vacío'); return; }
-    CartService.enviarWhatsApp(CartService.getShippingOption(), null);
-    this.closeCart();
+    this.openCheckout();
   },
 
   /* ---------- CHECKOUT ---------- */
