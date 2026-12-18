@@ -48,6 +48,8 @@ const SHEET_NAMES = {
   CLIENTES: 'Clientes',
   TURNOS: 'Turnos',
   BORRADOS: 'Borrados',
+  // Celulares que reciben avisos de ventas (dic/2026)
+  AVISOS: 'Avisos',
 };
 
 const HEADERS = {
@@ -80,6 +82,7 @@ const HEADERS = {
   // Registro de lo que se eliminó desde el admin: así un celular o una pestaña
   // vieja que todavía lo tiene guardado no lo vuelve a subir a la planilla.
   BORRADOS: ['ID', 'Hoja', 'Fecha'],
+  AVISOS: ['ID', 'Fecha', 'Dispositivo', 'Endpoint', 'Suscripcion'],
 };
 
 // Nombre real de hoja -> clave de HEADERS (antes "ClubPrince_Leads" y
@@ -138,7 +141,7 @@ function doGet(e) {
 
 // Acciones del admin que escriben y no toman el lock por su cuenta
 const LOCK_ACTIONS = ['upsert_product', 'delete_product', 'update_order', 'delete_order',
-  'create_expense', 'delete_expense', 'save_config', 'fin_delete'];
+  'create_expense', 'delete_expense', 'save_config', 'fin_delete', 'push_subscribe', 'push_unsubscribe'];
 
 function doPost(e) {
   let data = {};
@@ -186,6 +189,10 @@ function doPost(e) {
       case 'add_dolar_rate': result = addDolarRate(data.valor); break;
       case 'upload_image': result = uploadImage(data.image); break;
       case 'webhook_mp': result = processWebhookMP(data); break;
+      case 'push_subscribe': result = pushSuscribir(data.subscription, data.dispositivo); break;
+      case 'push_unsubscribe': result = pushDesuscribir(data.endpoint); break;
+      case 'push_list': result = pushListar(); break;
+      case 'push_test': result = enviarAviso({ title: '🔔 Avisos activados', body: 'Así te va a llegar cada venta de la tienda.', url: '/admin#pedidos', tag: 'prueba' }); break;
       default: result = { error: 'Acción no válida' };
     }
     } finally {
@@ -578,6 +585,8 @@ function createOrder(order, esAdmin) {
   } finally {
     lock.releaseLock();
   }
+  // Aviso al celular de la dueña. Nunca hace fallar el pedido.
+  if (!esAdmin) avisarVentaWeb(rowData, items);
   return { success: true, id: id };
 }
 
@@ -877,6 +886,10 @@ function processWebhookMP(data) {
     }
 
     updateOrder(data.externalReference, updates);
+
+    if (data.status === 'approved' && String(pedido.MP_Status || '') !== 'approved') {
+      avisarPagoMP(pedido, data);
+    }
 
     return { success: true, stockDescontado: debeDescontar };
   } finally {
@@ -1227,6 +1240,162 @@ function autorizarDrive() {
   const folder = carpetaImagenes();
   Logger.log('Carpeta de fotos: ' + folder.getUrl());
   return { success: true, carpeta: folder.getUrl() };
+}
+
+// ============================================
+// AVISOS DE VENTAS AL CELULAR (dic/2026)
+// --------------------------------------------
+// El panel instalado en el celular se anota en la hoja "Avisos".
+// Cuando entra un pedido de la web (o se acredita un pago de Mercado Pago),
+// el script le pasa la lista a Vercel (/api/push/send), que manda el aviso.
+//
+// Propiedades del script:
+//   PUSH_SECRET  la misma clave que PUSH_SECRET en Vercel (obligatoria)
+//   PUSH_URL     (opcional) por defecto https://princess-lov.vercel.app/api/push/send
+// Después de pegar esta versión, ejecutá una vez autorizarAvisos (menú ▶)
+// y aceptá el permiso "conectarse a un servicio externo".
+// ============================================
+
+const PUSH_URL_DEFAULT = 'https://princess-lov.vercel.app/api/push/send';
+const PUSH_HOSTS = /^https:\/\/(web\.push\.apple\.com|fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)\//;
+
+/** ID corto y estable para cada celular (a partir de su endpoint) */
+function idAviso(endpoint) {
+  let h1 = 5381, h2 = 52711;
+  const s = String(endpoint);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = (h1 * 33) ^ c;
+    h2 = (h2 * 33) ^ c;
+  }
+  return 'av_' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+}
+
+function pushSuscribir(sub, dispositivo) {
+  if (!sub || typeof sub !== 'object' || !PUSH_HOSTS.test(String(sub.endpoint || ''))) return { error: 'Suscripción inválida' };
+  const keys = sub.keys || {};
+  if (!/^[A-Za-z0-9_-]{40,200}$/.test(String(keys.p256dh || '')) || !/^[A-Za-z0-9_-]{10,60}$/.test(String(keys.auth || ''))) {
+    return { error: 'Suscripción inválida' };
+  }
+  const endpoint = String(sub.endpoint).slice(0, 600);
+  const id = idAviso(endpoint);
+  writeRow(SHEET_NAMES.AVISOS, {
+    ID: id,
+    Fecha: new Date().toISOString(),
+    Dispositivo: limpio(dispositivo || 'Celular', 60),
+    Endpoint: endpoint,
+    Suscripcion: JSON.stringify({ endpoint: endpoint, keys: { p256dh: String(keys.p256dh), auth: String(keys.auth) } }),
+  }, id);
+  return { success: true, id: id, dispositivos: pushSuscripciones().length };
+}
+
+function pushDesuscribir(endpoint) {
+  if (!endpoint) return { error: 'Falta el endpoint' };
+  deleteRowById(SHEET_NAMES.AVISOS, idAviso(endpoint));
+  return { success: true };
+}
+
+function pushListar() {
+  return getAllData(SHEET_NAMES.AVISOS).map(function (r) {
+    return { id: String(r.ID), dispositivo: String(r.Dispositivo || ''), fecha: r.Fecha };
+  });
+}
+
+function pushSuscripciones() {
+  const out = [];
+  getAllData(SHEET_NAMES.AVISOS).forEach(function (r) {
+    try {
+      const s = JSON.parse(r.Suscripcion);
+      if (s && s.endpoint && s.keys) out.push(s);
+    } catch (e) {}
+  });
+  return out;
+}
+
+/**
+ * Manda un aviso a todos los celulares anotados.
+ * Devuelve { enviados, fallidos } o { omitido: motivo }. Nunca tira error.
+ */
+function enviarAviso(payload) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const secret = props.getProperty('PUSH_SECRET');
+    if (!secret) return { omitido: 'Falta PUSH_SECRET en las propiedades del script' };
+    const subs = pushSuscripciones();
+    if (!subs.length) return { omitido: 'No hay celulares con avisos activados', enviados: 0 };
+    const url = props.getProperty('PUSH_URL') || PUSH_URL_DEFAULT;
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ secret: secret, payload: payload, subscriptions: subs }),
+      muteHttpExceptions: true,
+    });
+    let r = {};
+    try { r = JSON.parse(resp.getContentText()); } catch (e) {}
+    if (resp.getResponseCode() !== 200) {
+      return { error: 'Vercel respondió ' + resp.getResponseCode() + (r.error ? ': ' + r.error : '') };
+    }
+    // Celulares que desinstalaron la app o sacaron el permiso: se borran de la hoja
+    (r.vencidas || []).forEach(function (ep) {
+      try { deleteRowById(SHEET_NAMES.AVISOS, idAviso(ep)); } catch (e) {}
+    });
+    return { success: true, enviados: r.enviados || 0, fallidos: r.fallidos || 0, borrados: (r.vencidas || []).length };
+  } catch (err) {
+    console.warn('No se pudo mandar el aviso: ' + (err && err.message || err));
+    return { error: String(err && err.message || err) };
+  }
+}
+
+/** $ 25.000 (sin Intl, que en Apps Script no siempre está completo) */
+function plataAviso(n) {
+  const v = Math.round(Number(n) || 0);
+  return '$' + String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function avisarVentaWeb(pedido, items) {
+  try {
+    const unidades = (items || []).reduce(function (s, it) { return s + (Number(it.cantidad) || 1); }, 0);
+    const nombres = (items || []).slice(0, 3).map(function (it) {
+      return String(it.nombre || '').replace(/^'/, '') + (it.variante ? ' (' + it.variante + ')' : '');
+    }).filter(String);
+    const resto = (items || []).length > 3 ? ' y ' + ((items.length) - 3) + ' más' : '';
+    const cliente = String(pedido.Cliente || 'Una clienta').replace(/^'/, '').split(/\s+/).slice(0, 2).join(' ');
+    return enviarAviso({
+      title: '🛍️ ¡Nueva venta! ' + plataAviso(pedido.Total),
+      body: cliente + ' · ' + unidades + (unidades === 1 ? ' prenda' : ' prendas') + (nombres.length ? ': ' + nombres.join(', ') + resto : '') +
+        (String(pedido.Notas || '').indexOf('No había stock') !== -1 ? ' · ⚠️ revisar stock' : ''),
+      url: '/admin#pedidos',
+      tag: String(pedido.ID || ''),
+    });
+  } catch (e) {
+    return { error: String(e) };
+  }
+}
+
+function avisarPagoMP(pedido, data) {
+  try {
+    const cliente = String(pedido.Cliente || data.payerName || 'Una clienta').replace(/^'/, '').split(/\s+/).slice(0, 2).join(' ');
+    return enviarAviso({
+      title: '💳 Pago acreditado ' + plataAviso(data.amount || pedido.Total),
+      body: cliente + ' pagó el pedido ' + String(pedido.ID || data.externalReference) + ' con Mercado Pago',
+      url: '/admin#pedidos',
+      tag: 'pago-' + String(pedido.ID || data.externalReference),
+    });
+  } catch (e) {
+    return { error: String(e) };
+  }
+}
+
+/**
+ * Ejecutar UNA vez desde el editor (menú ▶) después de pegar esta versión:
+ * pide el permiso para conectarse con Vercel y crea la hoja "Avisos".
+ * Si ya hay un celular anotado, le llega un aviso de prueba.
+ */
+function autorizarAvisos() {
+  getSheet(SHEET_NAMES.AVISOS);
+  const r = enviarAviso({ title: '🔔 Prueba de avisos', body: 'El Apps Script ya puede mandar avisos de ventas.', url: '/admin#pedidos', tag: 'prueba' });
+  Logger.log(JSON.stringify(r));
+  return r;
 }
 
 // Ejecutar una vez para crear hojas si no existen

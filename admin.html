@@ -7,6 +7,14 @@
   <meta name="referrer" content="no-referrer">
   <title>Admin PrincessLov</title>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <!-- App instalable en el celular (iPhone: Compartir → Agregar a inicio) -->
+  <link rel="manifest" href="/admin.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
+  <meta name="theme-color" content="#800020">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PrincessLov">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/admin.css">
   <!-- Chart.js (con integridad SRI: si el CDN fuera alterado, el navegador no lo ejecuta) -->
@@ -115,6 +123,17 @@
 
       <!-- ===== DASHBOARD ===== -->
       <section id="section-dashboard" class="admin-section active">
+
+        <!-- Invitación a instalar la app / activar avisos (la maneja js/admin-pwa.js) -->
+        <div class="app-banner" id="app-banner" hidden>
+          <span class="app-banner__icon">📲</span>
+          <div class="app-banner__text">
+            <strong id="app-banner-title">Recibí un aviso en el celular por cada venta</strong>
+            <span id="app-banner-sub">Instalá el panel como app y activá los avisos.</span>
+          </div>
+          <a href="#configuracion" class="btn btn-primary btn-sm" onclick="return AdminPWA.irAConfig()">Ver cómo</a>
+          <button type="button" class="app-banner__close" aria-label="Ocultar" onclick="AdminPWA.ocultarBanner()">✕</button>
+        </div>
 
         <!-- Resumen rápido: lo que hay que hacer hoy -->
         <div class="welcome-card">
@@ -511,6 +530,35 @@
 
       <!-- ===== SETTINGS ===== -->
       <section id="section-settings" class="admin-section">
+        <div class="chart-card app-card" id="app-card">
+          <h3>📲 App en el celular y avisos de ventas</h3>
+          <p class="app-card__intro">Instalá este panel como una app y te llega una notificación cada vez que alguien hace un pedido en la tienda, aunque tengas el celular bloqueado.</p>
+
+          <!-- Paso 1: instalar -->
+          <div class="app-step" id="app-step-instalar">
+            <div class="app-step__num">1</div>
+            <div class="app-step__body">
+              <strong>Instalar la app</strong>
+              <div id="app-instalar-estado"></div>
+            </div>
+          </div>
+
+          <!-- Paso 2: avisos -->
+          <div class="app-step" id="app-step-avisos">
+            <div class="app-step__num">2</div>
+            <div class="app-step__body">
+              <strong>Activar los avisos de ventas</strong>
+              <div id="app-avisos-estado"></div>
+              <div class="app-actions">
+                <button type="button" class="btn btn-primary" id="btn-avisos-activar" onclick="AdminPWA.activar()">🔔 Activar avisos en este celular</button>
+                <button type="button" class="btn btn-secondary" id="btn-avisos-probar" onclick="AdminPWA.probar()" hidden>Mandar aviso de prueba</button>
+                <button type="button" class="btn btn-secondary" id="btn-avisos-desactivar" onclick="AdminPWA.desactivar()" hidden>Desactivar en este dispositivo</button>
+              </div>
+              <p class="form-hint" id="app-dispositivos"></p>
+            </div>
+          </div>
+        </div>
+
         <div class="chart-card">
           <h3>⚙️ Configuración del Negocio</h3>
           <form id="settings-form" onsubmit="AdminSettings.save(event)">
@@ -1006,6 +1054,7 @@
 <script src="js/admin-settings.js"></script>
 <script src="js/admin-home.js"></script>
 <script src="js/admin-sync.js"></script>
+<script src="js/admin-pwa.js"></script>
 
 </body>
 </html>

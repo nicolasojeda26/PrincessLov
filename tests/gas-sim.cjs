@@ -26,6 +26,8 @@ function mkSheet(name) {
 const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = mkSheet(n)), getSheets: () => Object.values(sheets) };
 const props = { ADMIN_TOKEN: 'token-de-prueba-1234567890', SPREADSHEET_ID: 'x' };
 const cache = {};
+const pushCalls = [];
+if (process.env.SIM_PUSH_SECRET) props.PUSH_SECRET = process.env.SIM_PUSH_SECRET;
 const ctx = {
   console, JSON, Date, Math, String, Number, Object, Array, Error, RegExp, isNaN, parseInt, parseFloat,
   SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss },
@@ -35,6 +37,8 @@ const ctx = {
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
   Utilities: { formatDate: () => '261103' },
   Logger: { log() {} },
+  // Avisos al celular: se registran las llamadas a Vercel en vez de salir a internet
+  UrlFetchApp: { fetch: (url, opts) => { const b = JSON.parse(opts.payload); pushCalls.push({ url, body: b }); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ enviados: b.subscriptions.length, fallidos: 0, vencidas: [] }) }; } },
 };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(gsPath, 'utf8'), ctx);
@@ -48,7 +52,7 @@ http.createServer((req, res) => {
     if (u.pathname === '/__ctl') {
       const q = JSON.parse(body || '{}');
       if ('falla' in q) falla = q.falla; if ('demora' in q) demora = q.demora;
-      res.end(JSON.stringify({ productos: (sheets.Productos._rows.slice(1)).map(r => String(r[0])), borrados: sheets.Borrados ? sheets.Borrados._rows.slice(1).map(r => r[0] + '@' + r[1]) : [], gastos: sheets.Gastos ? sheets.Gastos._rows.slice(1).map(r => String(r[0])) : [] }));
+      res.end(JSON.stringify({ productos: (sheets.Productos._rows.slice(1)).map(r => String(r[0])), borrados: sheets.Borrados ? sheets.Borrados._rows.slice(1).map(r => r[0] + '@' + r[1]) : [], gastos: sheets.Gastos ? sheets.Gastos._rows.slice(1).map(r => String(r[0])) : [], avisos: sheets.Avisos ? sheets.Avisos._rows.slice(1).map(r => ({ id: r[0], dispositivo: r[2], endpoint: r[3] })) : [], push: pushCalls }));
       return;
     }
     let data = {}; try { data = JSON.parse(body || '{}'); } catch {}

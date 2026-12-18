@@ -3643,3 +3643,26 @@ details.tech-box > summary { cursor: pointer; font-weight: 700; color: var(--bor
 .rep-tabla th, .rep-tabla td { padding: 0.45rem 0.6rem; font-size: 0.8rem; }
 .rep-tabla th:first-child { background: var(--gris-100); }
 .rep-tabla tbody tr:hover { background: transparent; }
+
+
+/* ===== App instalable y avisos de ventas (dic/2026) ===== */
+.app-banner { display: flex; align-items: center; gap: 0.75rem; background: linear-gradient(135deg, var(--rosa-100), var(--blanco)); border: 1px solid var(--rosa-200); border-radius: var(--radio-md, 12px); padding: 0.85rem 1rem; margin-bottom: 1rem; }
+.app-banner[hidden] { display: none; }
+.app-banner__icon { font-size: 1.6rem; }
+.app-banner__text { flex: 1; display: flex; flex-direction: column; font-size: 0.9rem; line-height: 1.35; }
+.app-banner__text span { color: var(--texto-secundario); font-size: 0.82rem; }
+.app-banner__close { background: none; border: 0; font-size: 1rem; color: var(--texto-secundario); cursor: pointer; padding: 0.25rem; }
+.app-card { margin-bottom: 1.5rem; }
+.app-card__intro { color: var(--texto-secundario); font-size: 0.9rem; margin: 0 0 1rem; line-height: 1.5; }
+.app-step { display: flex; gap: 0.85rem; padding: 0.9rem 0; border-top: 1px solid var(--gris-200); }
+.app-step__num { flex: 0 0 28px; height: 28px; border-radius: 50%; background: var(--borgona-300); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; }
+.app-step--ok .app-step__num { background: var(--verde-500); }
+.app-step__body { flex: 1; min-width: 0; font-size: 0.9rem; line-height: 1.5; }
+.app-step__body > strong { display: block; margin-bottom: 0.25rem; }
+.app-step__body ol { margin: 0.35rem 0 0.25rem 1.1rem; padding: 0; }
+.app-step__body li { margin: 0.2rem 0; }
+.app-ok { color: #15803D; font-weight: 600; }
+.app-warn { color: #B45309; }
+.app-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
+.app-actions [hidden] { display: none; }
+.ios-share { display: inline-block; vertical-align: -3px; width: 16px; height: 18px; }
