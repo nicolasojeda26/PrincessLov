@@ -1,0 +1,23 @@
+{
+  "id": "/admin",
+  "name": "PrincessLov · Panel",
+  "short_name": "PrincessLov",
+  "description": "Panel de la tienda PrincessLov: pedidos, productos, finanzas y avisos de ventas.",
+  "lang": "es-AR",
+  "dir": "ltr",
+  "start_url": "/admin#inicio",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5E7E7",
+  "theme_color": "#800020",
+  "icons": [
+    { "src": "/assets/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pedidos", "url": "/admin#pedidos", "icons": [{ "src": "/assets/app/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Productos", "url": "/admin#productos", "icons": [{ "src": "/assets/app/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
